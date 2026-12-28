@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: personal-ollama-bot
+    env: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python bot.py
+    healthCheckPath: /
+    envVars:
+      - key: TELEGRAM_TOKEN
+        sync: false
+      - key: OLLAMA_URL
+        sync: false
+      - key: OLLAMA_MODEL
+        value: qwen2.5-coder:7b
+      - key: ALLOWED_USER_IDS
+        sync: false
