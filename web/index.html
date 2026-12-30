@@ -77,6 +77,7 @@
     <option value="deepseek">DeepSeek</option>
     <option value="groq">Groq</option>
     <option value="openrouter">OpenRouter</option>
+    <option value="apinex">APINex</option>
     <option value="custom">مخصص…</option>
   </select>
   <label>رابط الـ API (Base URL)</label>
@@ -115,6 +116,7 @@ const PRESETS = {
   deepseek:  { base: "https://api.deepseek.com/v1",     model: "deepseek-chat" },
   groq:      { base: "https://api.groq.com/openai/v1",  model: "llama-3.3-70b-versatile" },
   openrouter:{ base: "https://openrouter.ai/api/v1",    model: "openai/gpt-4o-mini" },
+  apinex:    { base: "https://api.apinex.bond/v1",       model: "free/deepseek-v4.1-flash" },
   custom:    { base: "", model: "" },
 };
 const DEFAULT_PROXY = "https://ncgpyqstrnyljthfawbs.supabase.co/functions/v1/nox-chat";
@@ -186,8 +188,8 @@ $("provider-preset").onchange = e => {
   const p = PRESETS[e.target.value];
   if (p.base) { $("base-url").value = p.base; $("model").value = p.model; }
 };
-$("save-settings").onclick = () => {
-  settings = {
+function readSettingsForm() {
+  return {
     api_key: $("api-key").value.trim(),
     preset: $("provider-preset").value,
     base_url: $("base-url").value.trim(),
@@ -197,6 +199,9 @@ $("save-settings").onclick = () => {
     use_proxy: $("use-proxy").checked,
     proxy_url: $("proxy-url").value.trim() || DEFAULT_PROXY,
   };
+}
+$("save-settings").onclick = () => {
+  settings = readSettingsForm();
   saveSettings(); renderTokens();
   $("settings").classList.remove("open");
   alert("تم الحفظ ✅");
@@ -208,27 +213,28 @@ $("clear-chat").onclick = () => {
 $("test-connection").onclick = async () => {
   const btn = $("test-connection");
   btn.disabled = true; btn.textContent = "…جارٍ الاختبار";
+  const currentSettings = readSettingsForm();
   try {
     if (hasNoxServer) {
       const res = await fetch("/api/health");
       if (!res.ok) throw new Error("خادم NOX لا يستجيب");
       alert("✅ خادم NOX يعمل (الاتصال عبر الوسيط المحلي).");
-    } else if (settings.use_proxy !== false && settings.proxy_url) {
-      if (!settings.api_key) throw new Error("حط مفتاح الـ API أولاً");
-      const res = await fetch(settings.proxy_url, {
+    } else if (currentSettings.use_proxy !== false && currentSettings.proxy_url) {
+      if (!currentSettings.api_key) throw new Error("حط مفتاح الـ API أولاً");
+      const res = await fetch(currentSettings.proxy_url, {
         method: "POST", signal: AbortSignal.timeout?.(20000),
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...settings, test: true }),
+        body: JSON.stringify({ ...currentSettings, test: true }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok || body.error) throw new Error(body.error || "خطأ " + res.status);
       alert("✅ الاتصال يعمل عبر وسيط NOX! وجد " + (body.count ?? "?") + " موديل.");
     } else {
-      if (!settings.api_key || !settings.base_url) throw new Error("حط مفتاح الـ API ورابط الـ API أولاً");
-      const url = settings.base_url.replace(/\/+$/, "") + "/models";
+      if (!currentSettings.api_key || !currentSettings.base_url) throw new Error("حط مفتاح الـ API ورابط الـ API أولاً");
+      const url = currentSettings.base_url.replace(/\/+$/, "") + "/models";
       const res = await fetch(url, {
         signal: AbortSignal.timeout?.(15000),
-        headers: { "Authorization": "Bearer " + settings.api_key },
+        headers: { "Authorization": "Bearer " + currentSettings.api_key },
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error?.message || body.error || "خطأ " + res.status);
