@@ -75,9 +75,10 @@
   <select id="provider-preset">
     <option value="openai">OpenAI</option>
     <option value="deepseek">DeepSeek</option>
-    <option value="groq">Groq</option>
-    <option value="openrouter">OpenRouter</option>
-    <option value="apinex">APINex</option>
+    <option value="groq">Groq (مجاني)</option>
+    <option value="openrouter">OpenRouter (مجاني)</option>
+    <option value="gemini">Gemini (مجاني)</option>
+    <option value="apinex">APINex (يحتاج شحن $7)</option>
     <option value="custom">مخصص…</option>
   </select>
   <label>رابط الـ API (Base URL)</label>
@@ -114,8 +115,9 @@
 const PRESETS = {
   openai:    { base: "https://api.openai.com/v1",        model: "gpt-4o-mini" },
   deepseek:  { base: "https://api.deepseek.com/v1",     model: "deepseek-chat" },
-  groq:      { base: "https://api.groq.com/openai/v1",  model: "llama-3.3-70b-versatile" },
-  openrouter:{ base: "https://openrouter.ai/api/v1",    model: "openai/gpt-4o-mini" },
+  groq:      { base: "https://api.groq.com/openai/v1",  model: "openai/gpt-oss-120b" },
+  openrouter:{ base: "https://openrouter.ai/api/v1",    model: "openrouter/free" },
+  gemini:    { base: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-3.8-flash" },
   apinex:    { base: "https://api.apinex.bond/v1",       model: "free/deepseek-v4.1-flash" },
   custom:    { base: "", model: "" },
 };
