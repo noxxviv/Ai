@@ -28,3 +28,7 @@ class JsonMemory:
             json.dumps(history, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
+
+    def clear(self) -> None:
+        if self.path.exists():
+            self.path.unlink()

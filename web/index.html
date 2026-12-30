@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NOX — مساعدك الذكي</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0f1115; --panel: #171a21; --bubble-user: #2563eb;
+    --bubble-ai: #1f2430; --text: #e8eaed; --muted: #9aa0a6;
+    --accent: #3b82f6; --danger: #ef4444;
+  }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+         background: var(--bg); color: var(--text); height: 100dvh;
+         display: flex; flex-direction: column; }
+  header { background: var(--panel); padding: 12px 16px; display: flex;
+           align-items: center; justify-content: space-between;
+           border-bottom: 1px solid #262b36; position: sticky; top: 0; z-index: 10; }
+  header h1 { font-size: 20px; }
+  header .sub { font-size: 12px; color: var(--muted); }
+  .icon-btn { background: none; border: 1px solid #333a48; color: var(--text);
+              border-radius: 8px; padding: 8px 12px; font-size: 14px; cursor: pointer; }
+  #tokens-bar { background: #12151c; padding: 6px 16px; font-size: 12px;
+                color: var(--muted); border-bottom: 1px solid #1e232e; }
+  #tokens-bar b { color: var(--text); }
+  #chat { flex: 1; overflow-y: auto; padding: 16px; display: flex;
+          flex-direction: column; gap: 10px; }
+  .msg { max-width: 85%; padding: 10px 14px; border-radius: 16px;
+         white-space: pre-wrap; word-break: break-word; line-height: 1.6; font-size: 15px; }
+  .msg.user { background: var(--bubble-user); align-self: flex-start; border-bottom-right-radius: 4px; }
+  .msg.ai { background: var(--bubble-ai); align-self: flex-end; border-bottom-left-radius: 4px; }
+  .msg .meta { font-size: 11px; color: #aab; margin-top: 4px; opacity: .8; }
+  .msg.error { background: #3a1d1d; border: 1px solid var(--danger); }
+  .typing { color: var(--muted); font-size: 13px; align-self: flex-end; }
+  #composer { display: flex; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+              background: var(--panel); border-top: 1px solid #262b36; }
+  #input { flex: 1; background: #0f1115; border: 1px solid #333a48; color: var(--text);
+           border-radius: 12px; padding: 12px; font-size: 16px; resize: none;
+           max-height: 120px; font-family: inherit; }
+  #send { background: var(--accent); color: #fff; border: none; border-radius: 12px;
+          padding: 0 20px; font-size: 16px; cursor: pointer; min-height: 48px; }
+  #send:disabled { opacity: .5; }
+  /* Settings drawer */
+  #settings { display: none; background: var(--panel); padding: 16px;
+              border-bottom: 1px solid #262b36; max-height: 70dvh; overflow-y: auto; }
+  #settings.open { display: block; }
+  #settings label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+  #settings input, #settings select, #settings textarea {
+    width: 100%; background: #0f1115; border: 1px solid #333a48; color: var(--text);
+    border-radius: 8px; padding: 10px; font-size: 15px; font-family: inherit; }
+  #settings .row { display: flex; gap: 8px; margin-top: 16px; }
+  #settings .row button { flex: 1; padding: 12px; border-radius: 8px; border: none;
+                          font-size: 15px; cursor: pointer; }
+  #save-settings { background: var(--accent); color: #fff; }
+  #test-connection, #clear-chat { background: #2a2f3a; color: var(--text); }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 12px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>🤖 NOX</h1>
+    <div class="sub">مساعدك الذكي الخاص</div>
+  </div>
+  <button class="icon-btn" id="toggle-settings">⚙️ الإعدادات</button>
+</header>
+
+<div id="tokens-bar">التوكنز: <b id="used">0</b> / <b id="budget">25,000,000</b> — المتبقي: <b id="remaining">25,000,000</b></div>
+
+<div id="settings">
+  <label>🔑 مفتاح الـ API</label>
+  <input type="password" id="api-key" placeholder="sk-..." autocomplete="off" dir="ltr">
+  <label>المزوّد</label>
+  <select id="provider-preset">
+    <option value="openai">OpenAI</option>
+    <option value="deepseek">DeepSeek</option>
+    <option value="groq">Groq</option>
+    <option value="openrouter">OpenRouter</option>
+    <option value="custom">مخصص…</option>
+  </select>
+  <label>رابط الـ API (Base URL)</label>
+  <input type="text" id="base-url" dir="ltr" placeholder="https://api.openai.com/v1">
+  <label>اسم الموديل</label>
+  <input type="text" id="model" dir="ltr" placeholder="gpt-4o-mini">
+  <label>شخصية الـ AI (اختياري)</label>
+  <textarea id="system-prompt" rows="2" placeholder="أنت مساعد ذكي…"></textarea>
+  <label>ميزانية التوكنز الكلية</label>
+  <input type="number" id="token-budget" dir="ltr" value="25000000">
+  <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text);margin-top:12px;">
+    <input type="checkbox" id="direct-mode" style="width:auto;margin:0;">
+    اتصال مباشر من المتصفح (بدون خادم NOX)
+  </label>
+  <div class="row">
+    <button id="save-settings">💾 حفظ</button>
+    <button id="test-connection">🧪 اختبار الاتصال</button>
+    <button id="clear-chat">🗑 مسح المحادثة</button>
+  </div>
+  <p class="hint">🔒 مفتاحك يُحفظ في متصفحك فقط (localStorage) ولا يُرسل إلا إلى الـ API الذي اخترته.
+  لا تشاركه مع أحد.<br>
+  ℹ️ لو ظهر «Failed to fetch» فالمزوّد يمنع طلبات المتصفح (CORS) — جرّب OpenRouter أو شغّل خادم NOX.</p>
+</div>
+
+<div id="chat"></div>
+
+<div id="composer">
+  <textarea id="input" rows="1" placeholder="اكتب سؤالك هنا…"></textarea>
+  <button id="send">إرسال</button>
+</div>
+
+<script>
+const PRESETS = {
+  openai:    { base: "https://api.openai.com/v1",        model: "gpt-4o-mini" },
+  deepseek:  { base: "https://api.deepseek.com/v1",     model: "deepseek-chat" },
+  groq:      { base: "https://api.groq.com/openai/v1",  model: "llama-3.3-70b-versatile" },
+  openrouter:{ base: "https://openrouter.ai/api/v1",    model: "openai/gpt-4o-mini" },
+  custom:    { base: "", model: "" },
+};
+const DEFAULTS = {
+  api_key: "", preset: "openai", base_url: PRESETS.openai.base,
+  model: PRESETS.openai.model,
+  system_prompt: "أنت NOX، مساعد ذكاء اصطناعي شخصي. أجب بوضوح واختصار، وبنفس لغة المستخدم.",
+  budget: 25000000,
+  direct: false,
+};
+let settings = { ...DEFAULTS, ...(JSON.parse(localStorage.getItem("nox_settings") || "{}")) };
+let history = JSON.parse(localStorage.getItem("nox_history") || "[]");
+let usedTokens = parseInt(localStorage.getItem("nox_used") || "0", 10);
+let hasNoxServer = false;
+
+const $ = id => document.getElementById(id);
+const chatEl = $("chat"), inputEl = $("input"), sendBtn = $("send");
+
+function friendlyError(e) {
+  const msg = String(e?.message || e || "خطأ غير معروف");
+  if (msg === "Failed to fetch" || msg.includes("NetworkError") || msg.includes("Load failed")) {
+    return "تعذّر الاتصال بالـ API. السبب غالباً أحد هذين:\n" +
+      "1) المزوّد يمنع طلبات المتصفح (CORS) ← اختر OpenRouter من المزوّدين، أو شغّل خادم NOX.\n" +
+      "2) الرابط أو الإنترنت غير متصل ← تأكد من Base URL واتصال الجوال.";
+  }
+  return msg;
+}
+async function detectServer() {
+  try {
+    const r = await fetch("/api/health", { signal: AbortSignal.timeout?.(2500) });
+    hasNoxServer = r.ok && (await r.json()).ok === true;
+  } catch (_) { hasNoxServer = false; }
+  if (!hasNoxServer && !settings.direct) {
+    settings.direct = true;
+    $("direct-mode").checked = true;
+  }
+}
+
+function saveSettings() {
+  localStorage.setItem("nox_settings", JSON.stringify(settings));
+  localStorage.setItem("nox_history", JSON.stringify(history));
+  localStorage.setItem("nox_used", String(usedTokens));
+}
+function renderTokens() {
+  $("used").textContent = usedTokens.toLocaleString("en");
+  $("budget").textContent = settings.budget.toLocaleString("en");
+  $("remaining").textContent = Math.max(0, settings.budget - usedTokens).toLocaleString("en");
+}
+function addMsg(role, text, meta = "", isError = false) {
+  const div = document.createElement("div");
+  div.className = "msg " + (role === "user" ? "user" : "ai") + (isError ? " error" : "");
+  div.textContent = text;
+  if (meta) { const m = document.createElement("div"); m.className = "meta"; m.textContent = meta; div.appendChild(m); }
+  chatEl.appendChild(div);
+  chatEl.scrollTop = chatEl.scrollHeight;
+  return div;
+}
+function loadSettingsUI() {
+  $("api-key").value = settings.api_key;
+  $("provider-preset").value = settings.preset;
+  $("base-url").value = settings.base_url;
+  $("model").value = settings.model;
+  $("system-prompt").value = settings.system_prompt;
+  $("token-budget").value = settings.budget;
+  $("direct-mode").checked = !!settings.direct;
+  renderTokens();
+}
+$("toggle-settings").onclick = () => $("settings").classList.toggle("open");
+$("provider-preset").onchange = e => {
+  const p = PRESETS[e.target.value];
+  if (p.base) { $("base-url").value = p.base; $("model").value = p.model; }
+};
+$("save-settings").onclick = () => {
+  settings = {
+    api_key: $("api-key").value.trim(),
+    preset: $("provider-preset").value,
+    base_url: $("base-url").value.trim(),
+    model: $("model").value.trim(),
+    system_prompt: $("system-prompt").value.trim(),
+    budget: parseInt($("token-budget").value, 10) || 25000000,
+    direct: $("direct-mode").checked,
+  };
+  saveSettings(); renderTokens();
+  $("settings").classList.remove("open");
+  alert("تم الحفظ ✅");
+};
+$("clear-chat").onclick = () => {
+  history = []; chatEl.innerHTML = ""; saveSettings();
+  addMsg("ai", "تم مسح المحادثة. كيف أقدر أساعدك؟");
+};
+$("test-connection").onclick = async () => {
+  const btn = $("test-connection");
+  btn.disabled = true; btn.textContent = "…جارٍ الاختبار";
+  try {
+    if (settings.direct || !hasNoxServer) {
+      if (!settings.api_key || !settings.base_url) throw new Error("حط مفتاح الـ API ورابط الـ API أولاً");
+      const url = settings.base_url.replace(/\/+$/, "") + "/models";
+      const res = await fetch(url, {
+        signal: AbortSignal.timeout?.(12000),
+        headers: { "Authorization": "Bearer " + settings.api_key },
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error?.message || body.error || "خطأ " + res.status);
+      alert("✅ الاتصال المباشر يعمل! وجد " + (body.data?.length ?? "?") + " موديل.");
+    } else {
+      const res = await fetch("/api/health");
+      if (!res.ok) throw new Error("خادم NOX لا يستجيب");
+      alert("✅ خادم NOX يعمل (الاتصال عبر الوسيط).");
+    }
+  } catch (e) {
+    alert("❌ " + friendlyError(e));
+  }
+  btn.disabled = false; btn.textContent = "🧪 اختبار الاتصال";
+};
+
+async function send() {
+  const text = inputEl.value.trim();
+  if (!text) return;
+  if (!settings.api_key) {
+    addMsg("ai", "⚠️ حط مفتاح الـ API أولاً من ⚙️ الإعدادات.", "", true);
+    $("settings").classList.add("open");
+    return;
+  }
+  addMsg("user", text);
+  history.push({ role: "user", content: text });
+  inputEl.value = ""; sendBtn.disabled = true;
+  const typing = document.createElement("div");
+  typing.className = "typing"; typing.textContent = "NOX يكتب…";
+  chatEl.appendChild(typing); chatEl.scrollTop = chatEl.scrollHeight;
+  try {
+    let reply, usage;
+    if (settings.direct || !hasNoxServer) {
+      if (!settings.base_url) throw new Error("حط رابط الـ API من الإعدادات");
+      if (usedTokens >= settings.budget) throw new Error("خلصت ميزانية التوكنز (25 مليون)");
+      const url = settings.base_url.replace(/\/+$/, "") + "/chat/completions";
+      const msgs = [{ role: "system", content: settings.system_prompt }, ...history];
+      const headers = { "Content-Type": "application/json", "Authorization": "Bearer " + settings.api_key };
+      if (settings.preset === "openrouter") {
+        headers["HTTP-Referer"] = location.origin || "https://nox.local";
+        headers["X-Title"] = "NOX";
+      }
+      const res = await fetch(url, {
+        method: "POST", signal: AbortSignal.timeout?.(60000),
+        headers,
+        body: JSON.stringify({ model: settings.model, messages: msgs }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error?.message || data.error || "خطأ " + res.status);
+      reply = data.choices?.[0]?.message?.content || "";
+      usage = data.usage;
+    } else {
+      const res = await fetch("/api/chat", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...settings, messages: history }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "خطأ غير معروف");
+      reply = data.reply;
+      usage = data.usage;
+    }
+    typing.remove();
+    history.push({ role: "assistant", content: reply });
+    usedTokens += usage?.total_tokens || Math.ceil(text.length / 4);
+    saveSettings(); renderTokens();
+    addMsg("ai", reply, usage?.total_tokens ? `↳ ${usage.total_tokens.toLocaleString("en")} توكن` : "");
+  } catch (e) {
+    typing.remove();
+    history.pop();
+    addMsg("ai", "❌ " + friendlyError(e), "", true);
+  }
+  sendBtn.disabled = false;
+  inputEl.focus();
+}
+sendBtn.onclick = send;
+inputEl.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+});
+inputEl.addEventListener("input", () => {
+  inputEl.style.height = "auto";
+  inputEl.style.height = Math.min(inputEl.scrollHeight, 120) + "px";
+});
+
+loadSettingsUI();
+detectServer();
+history.forEach(m => addMsg(m.role, m.content));
+if (!history.length) addMsg("ai", "مرحباً! أنا NOX 👋\nحط مفتاح الـ API من ⚙️ الإعدادات وابدأ اسألني أي شيء.");
+</script>
+</body>
+</html>

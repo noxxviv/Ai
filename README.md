@@ -1,45 +1,109 @@
-# NOX
+# NOX — AI خاص فيك
 
-NOX is an early-stage, modular AI orchestration project. Its initial scaffold demonstrates how a local application can route requests through interchangeable model providers while keeping configuration explicit and requiring human approval before proposed changes are applied.
+NOX هو مساعد ذكاء اصطناعي شخصي يعمل من سطر الأوامر ويتصل بأي API متوافق مع OpenAI
+(OpenAI، DeepSeek، Groq، OpenRouter، أو سيرفر محلي مثل Ollama).
 
-> Status: starter scaffold / prototype. Provider integrations, persistent memory, autonomous learning, and production security are not implemented yet.
+> الحالة: نسخة عاملة — بدون مفتاح API يعمل بالوضع التجريبي، ومع المفتاح يتصل بالنموذج الحقيقي.
 
-## Current features
-- Python command-line entry point
-- Provider interface with a safe demo provider
-- Simple request orchestrator
-- JSON-based local conversation history
-- Proposed-change workflow that requires explicit approval
-- Environment-based configuration (no API keys stored in source)
+## وش كان ناقص؟ (تم إصلاحه)
 
-## Requirements
-- Python 3.10+
+المستودع كان هيكلاً تجريبياً (scaffold) — الـ `DemoProvider` يرد بنص ثابت ولا يتصل بأي نموذج.
+الآن أُضيف:
 
-## Run
+| الناقص | الحل |
+|---|---|
+| لا يوجد اتصال حقيقي بأي API | `core/providers/openai_compatible.py` — محوّل عام لأي API متوافق مع OpenAI |
+| لا توجد طريقة لحفظ مفتاح الـ API | `config/settings.py` + ملف `.env` (لا يُرفع على GitHub) |
+| لا توجد إدارة لميزانية 25 مليون توكن | `core/token_tracker.py` — عدّاد دائم + تنبيه قبل النفاد + إيقاف تلقائي |
+| لا توجد شخصية/تعليمات للـ AI | `NOX_SYSTEM_PROMPT` في `.env` |
+| الذاكرة بلا مسح | أمر `/clear` |
+
+## على الجوال 📱 (بدون أوامر)
+
+شغّل نسخة الويب وافتح الرابط من متصفح جوالك:
+
 ```bash
-python main.py
+python web_app.py
+# افتح الرابط المعروض في متصفح الجوال
 ```
 
-The demo provider works without an API key. To add a real provider, implement the `ModelProvider` interface in `core/providers/base.py` and configure it in `config/settings.py`.
+ثم من الصفحة: ⚙️ الإعدادات → الصق مفتاح الـ API → اختر المزوّد → حفظ → ابدأ المحادثة.
+المفتاح يُحفظ في متصفحك فقط ولا يُكتب على القرص.
 
-## Project structure
+> بديل لأندرويد: ثبّت تطبيق Termux ثم `pkg install python` وشغّل `python main.py` كالمعتاد.
+> آيفون: لا يوجد طرفية بايثون سهلة — نسخة الويب هي الأنسب.
+
+## التشغيل من الكمبيوتر (3 خطوات)
+
+```bash
+# 1) انسخ ملف الإعدادات وعبّي مفتاحك
+cp .env.example .env
+# عدّل .env: ضع NOX_API_KEY و NOX_BASE_URL و NOX_MODEL حسب مزودك
+
+# 2) شغّل
+python main.py
+
+# 3) اسأل — مثال:
+# You: اكتب لي خطة تعلم بايثون في أسبوع
+```
+
+لا حاجة لتثبيت أي مكتبات — يعمل بمكتبة Python القياسية فقط (Python 3.10+).
+
+## أمثلة إعدادات حسب المزود
+
+| المزود | `NOX_BASE_URL` | `NOX_MODEL` |
+|---|---|---|
+| OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` |
+| DeepSeek | `https://api.deepseek.com/v1` | `deepseek-chat` |
+| Groq | `https://api.groq.com/openai/v1` | `llama-3.3-70b-versatile` |
+| OpenRouter | `https://openrouter.ai/api/v1` | أي موديل مدعوم |
+| Ollama (محلي) | `http://localhost:11434/v1` | اسم الموديل المحلي |
+
+## الأوامر داخل المحادثة
+
+| الأمر | الوظيفة |
+|---|---|
+| `exit` | الخروج |
+| `/tokens` | عرض التوكنز المستخدمة والمتبقية من 25 مليون |
+| `/clear` | مسح سجل المحادثة |
+| `/reset-tokens` | تصفير العدّاد (بعد الشحن/خطة جديدة) |
+| `/help` | عرض الأوامر |
+
+## إدارة ميزانية 25 مليون توكن
+
+- كل رد يُسجَّل في `data/token_usage.json` ويُخصم من الميزانية تلقائياً.
+- إذا وصلت للحد، يتوقف الـ AI برسالة واضحة بدل ما يفشل بصمت.
+- غيّر الميزانية من `.env`: `NOX_TOKEN_BUDGET=25000000`
+- لتوفير التوكنز: قلّل `NOX_MAX_TOKENS` و `NOX_MAX_HISTORY` (عدد الرسائل المحفوظة في السياق).
+
+## هيكل المشروع
+
 ```text
 NOX/
-├── config/
+├── config/settings.py            # الإعدادات من .env
 ├── core/
+│   ├── orchestrator.py           # توجيه الطلبات + خصم التوكنز
+│   ├── memory.py                 # سجل المحادثة المحلي
+│   ├── token_tracker.py          # عدّاد ميزانية التوكنز
 │   └── providers/
-├── data/
-├── docs/
+│       ├── base.py               # واجهة المزودين
+│       ├── demo.py               # وضع تجريبي بدون API
+│       └── openai_compatible.py  # اتصال حقيقي بأي API
+├── data/                         # المحادثة + عدّاد التوكنز (لا تُرفع)
 ├── tests/
-├── main.py
-└── requirements.txt
+├── .env.example                  # قالب الإعدادات — انسخه إلى .env
+└── main.py                       # نقطة التشغيل
 ```
 
-## Safety and scope
-NOX does not modify its own source code. The approval module only demonstrates a proposal-and-confirmation flow; it does not execute arbitrary code or apply patches. Do not put secrets, tokens, or personal data in GitHub.
+## الأمان
 
-## Roadmap
-1. Add and test a real model-provider adapter.
-2. Add encrypted or otherwise appropriately protected persistent storage.
-3. Add automated tests and structured logging.
-4. Document provider-specific setup and deployment.
+- لا تضع مفتاح الـ API في الكود أو ترفعه على GitHub — ملف `.env` في `.gitignore`.
+- سجل المحادثة محلي فقط وغير مشفّر — لا تدخل فيه بيانات حساسة.
+- NOX لا يعدّل كوده بنفسه؛ أي تغيير مقترح يتطلب موافقتك (`core/approval.py`).
+
+## الخطوات التالية المقترحة
+
+1. واجهة ويب (FastAPI + صفحة محادثة) بدل سطر الأوامر.
+2. بثّ الرد كلمة-كلمة (streaming) لتجربة أسرع.
+3. ذاكرة طويلة المدى (ملخصات تلقائية) بدل آخر 20 رسالة فقط.
+4. تشفير سجل المحادثة.
