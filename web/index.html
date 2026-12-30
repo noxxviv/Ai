@@ -88,17 +88,18 @@
   <label>ميزانية التوكنز الكلية</label>
   <input type="number" id="token-budget" dir="ltr" value="25000000">
   <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text);margin-top:12px;">
-    <input type="checkbox" id="direct-mode" style="width:auto;margin:0;">
-    اتصال مباشر من المتصفح (بدون خادم NOX)
+    <input type="checkbox" id="use-proxy" checked style="width:auto;margin:0;">
+    استخدام وسيط NOX (يحل مشكلة CORS مع كل المزوّدين)
   </label>
+  <label>رابط وسيط NOX</label>
+  <input type="text" id="proxy-url" dir="ltr" placeholder="https://.../functions/v1/nox-chat">
   <div class="row">
     <button id="save-settings">💾 حفظ</button>
     <button id="test-connection">🧪 اختبار الاتصال</button>
     <button id="clear-chat">🗑 مسح المحادثة</button>
   </div>
-  <p class="hint">🔒 مفتاحك يُحفظ في متصفحك فقط (localStorage) ولا يُرسل إلا إلى الـ API الذي اخترته.
-  لا تشاركه مع أحد.<br>
-  ℹ️ لو ظهر «Failed to fetch» فالمزوّد يمنع طلبات المتصفح (CORS) — جرّب OpenRouter أو شغّل خادم NOX.</p>
+  <p class="hint">🔒 مفتاحك يُحفظ في متصفحك فقط (localStorage) ويُرسل مباشرة إلى مزوّد الـ API عبر الوسيط دون تخزينه.
+  لا تشاركه مع أحد.</p>
 </div>
 
 <div id="chat"></div>
@@ -116,12 +117,14 @@ const PRESETS = {
   openrouter:{ base: "https://openrouter.ai/api/v1",    model: "openai/gpt-4o-mini" },
   custom:    { base: "", model: "" },
 };
+const DEFAULT_PROXY = "https://ncgpyqstrnyljthfawbs.supabase.co/functions/v1/nox-chat";
 const DEFAULTS = {
   api_key: "", preset: "openai", base_url: PRESETS.openai.base,
   model: PRESETS.openai.model,
   system_prompt: "أنت NOX، مساعد ذكاء اصطناعي شخصي. أجب بوضوح واختصار، وبنفس لغة المستخدم.",
   budget: 25000000,
-  direct: false,
+  use_proxy: true,
+  proxy_url: DEFAULT_PROXY,
 };
 let settings = { ...DEFAULTS, ...(JSON.parse(localStorage.getItem("nox_settings") || "{}")) };
 let history = JSON.parse(localStorage.getItem("nox_history") || "[]");
@@ -134,9 +137,10 @@ const chatEl = $("chat"), inputEl = $("input"), sendBtn = $("send");
 function friendlyError(e) {
   const msg = String(e?.message || e || "خطأ غير معروف");
   if (msg === "Failed to fetch" || msg.includes("NetworkError") || msg.includes("Load failed")) {
-    return "تعذّر الاتصال بالـ API. السبب غالباً أحد هذين:\n" +
-      "1) المزوّد يمنع طلبات المتصفح (CORS) ← اختر OpenRouter من المزوّدين، أو شغّل خادم NOX.\n" +
-      "2) الرابط أو الإنترنت غير متصل ← تأكد من Base URL واتصال الجوال.";
+    return "تعذّر الاتصال بالـ API. تأكد من:\n" +
+      "1) اتصال الإنترنت في الجوال.\n" +
+      "2) تفعيل «استخدام وسيط NOX» في الإعدادات (يحل حظر CORS).\n" +
+      "3) صحة رابط الـ API والمفتاح.";
   }
   return msg;
 }
@@ -145,10 +149,6 @@ async function detectServer() {
     const r = await fetch("/api/health", { signal: AbortSignal.timeout?.(2500) });
     hasNoxServer = r.ok && (await r.json()).ok === true;
   } catch (_) { hasNoxServer = false; }
-  if (!hasNoxServer && !settings.direct) {
-    settings.direct = true;
-    $("direct-mode").checked = true;
-  }
 }
 
 function saveSettings() {
@@ -177,7 +177,8 @@ function loadSettingsUI() {
   $("model").value = settings.model;
   $("system-prompt").value = settings.system_prompt;
   $("token-budget").value = settings.budget;
-  $("direct-mode").checked = !!settings.direct;
+  $("use-proxy").checked = settings.use_proxy !== false;
+  $("proxy-url").value = settings.proxy_url || DEFAULT_PROXY;
   renderTokens();
 }
 $("toggle-settings").onclick = () => $("settings").classList.toggle("open");
@@ -193,7 +194,8 @@ $("save-settings").onclick = () => {
     model: $("model").value.trim(),
     system_prompt: $("system-prompt").value.trim(),
     budget: parseInt($("token-budget").value, 10) || 25000000,
-    direct: $("direct-mode").checked,
+    use_proxy: $("use-proxy").checked,
+    proxy_url: $("proxy-url").value.trim() || DEFAULT_PROXY,
   };
   saveSettings(); renderTokens();
   $("settings").classList.remove("open");
@@ -207,20 +209,30 @@ $("test-connection").onclick = async () => {
   const btn = $("test-connection");
   btn.disabled = true; btn.textContent = "…جارٍ الاختبار";
   try {
-    if (settings.direct || !hasNoxServer) {
+    if (hasNoxServer) {
+      const res = await fetch("/api/health");
+      if (!res.ok) throw new Error("خادم NOX لا يستجيب");
+      alert("✅ خادم NOX يعمل (الاتصال عبر الوسيط المحلي).");
+    } else if (settings.use_proxy !== false && settings.proxy_url) {
+      if (!settings.api_key) throw new Error("حط مفتاح الـ API أولاً");
+      const res = await fetch(settings.proxy_url, {
+        method: "POST", signal: AbortSignal.timeout?.(20000),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...settings, test: true }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || body.error) throw new Error(body.error || "خطأ " + res.status);
+      alert("✅ الاتصال يعمل عبر وسيط NOX! وجد " + (body.count ?? "?") + " موديل.");
+    } else {
       if (!settings.api_key || !settings.base_url) throw new Error("حط مفتاح الـ API ورابط الـ API أولاً");
       const url = settings.base_url.replace(/\/+$/, "") + "/models";
       const res = await fetch(url, {
-        signal: AbortSignal.timeout?.(12000),
+        signal: AbortSignal.timeout?.(15000),
         headers: { "Authorization": "Bearer " + settings.api_key },
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error?.message || body.error || "خطأ " + res.status);
       alert("✅ الاتصال المباشر يعمل! وجد " + (body.data?.length ?? "?") + " موديل.");
-    } else {
-      const res = await fetch("/api/health");
-      if (!res.ok) throw new Error("خادم NOX لا يستجيب");
-      alert("✅ خادم NOX يعمل (الاتصال عبر الوسيط).");
     }
   } catch (e) {
     alert("❌ " + friendlyError(e));
@@ -244,9 +256,29 @@ async function send() {
   chatEl.appendChild(typing); chatEl.scrollTop = chatEl.scrollHeight;
   try {
     let reply, usage;
-    if (settings.direct || !hasNoxServer) {
+    if (usedTokens >= settings.budget) throw new Error("خلصت ميزانية التوكنز (25 مليون)");
+    if (hasNoxServer) {
+      const res = await fetch("/api/chat", {
+        method: "POST", signal: AbortSignal.timeout?.(60000),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...settings, messages: history }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "خطأ " + res.status);
+      reply = data.reply;
+      usage = data.usage;
+    } else if (settings.use_proxy !== false && settings.proxy_url) {
+      const res = await fetch(settings.proxy_url, {
+        method: "POST", signal: AbortSignal.timeout?.(60000),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...settings, messages: history }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "خطأ " + res.status);
+      reply = data.reply;
+      usage = data.usage;
+    } else {
       if (!settings.base_url) throw new Error("حط رابط الـ API من الإعدادات");
-      if (usedTokens >= settings.budget) throw new Error("خلصت ميزانية التوكنز (25 مليون)");
       const url = settings.base_url.replace(/\/+$/, "") + "/chat/completions";
       const msgs = [{ role: "system", content: settings.system_prompt }, ...history];
       const headers = { "Content-Type": "application/json", "Authorization": "Bearer " + settings.api_key };
@@ -262,15 +294,6 @@ async function send() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error?.message || data.error || "خطأ " + res.status);
       reply = data.choices?.[0]?.message?.content || "";
-      usage = data.usage;
-    } else {
-      const res = await fetch("/api/chat", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...settings, messages: history }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "خطأ غير معروف");
-      reply = data.reply;
       usage = data.usage;
     }
     typing.remove();
